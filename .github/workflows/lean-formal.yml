@@ -1,0 +1,39 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES.
+# All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+name: Lean formal proofs
+
+on:
+  push:
+    paths: ["formal/lean/**", ".github/workflows/lean-formal.yml"]
+  pull_request:
+    paths: ["formal/lean/**", ".github/workflows/lean-formal.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: formal/lean
+          use-mathlib-cache: true
+      - name: Reject sorry and new axioms
+        working-directory: formal/lean
+        run: |
+          ! grep -rnE '\bsorry\b|^\s*axiom\b' KumoFormal
+          cat > /tmp/Axioms.lean <<'EOF'
+          import KumoFormal
+          #print axioms KumoFormal.mcc_abs_le_one
+          #print axioms KumoFormal.mcc_inverted
+          #print axioms KumoFormal.samPerturbation_norm
+          #print axioms KumoFormal.samSgdStep_eq
+          EOF
+          lake env lean /tmp/Axioms.lean | tee /tmp/axioms.txt
+          ! grep -q sorryAx /tmp/axioms.txt
