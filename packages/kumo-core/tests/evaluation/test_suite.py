@@ -247,3 +247,55 @@ def test_validate_diversity() -> None:
         stype_dict,
         entity_table_names=['users', 'articles'],
     )
+
+
+def _mcc_reference(pred: torch.Tensor, target: torch.Tensor) -> float:
+    tp = ((pred == 1) & (target == 1)).sum().item()
+    tn = ((pred == 0) & (target == 0)).sum().item()
+    fp = ((pred == 1) & (target == 0)).sum().item()
+    fn = ((pred == 0) & (target == 1)).sum().item()
+    denom = ((tp + fp) * (tp + fn) * (tn + fp) * (tn + fn))**0.5
+    return 0.0 if denom == 0 else (tp * tn - fp * fn) / denom
+
+
+def test_mcc_tune_mode_and_validation() -> None:
+    assert MetricStore.tune_mode('mcc') == 'max'
+    MetricStore.validate_metrics(TaskType.BINARY_CLASSIFICATION, ['mcc'])
+    MetricStore.validate_metrics(TaskType.MULTICLASS_CLASSIFICATION, ['mcc'])
+    with pytest.raises(ValueError):
+        MetricStore.validate_metrics(TaskType.REGRESSION, ['mcc'])
+
+
+def test_binary_mcc_applies_sigmoid_to_logits() -> None:
+    encoder = Index()
+    encoder._stats = {ColStatType.CATEGORY_COUNTS: [['A', 1], ['B', 1]]}
+    task_type = TaskType.BINARY_CLASSIFICATION
+    store = MetricStore(
+        task_type, TargetEncoder.from_encoder(task_type, encoder),
+    ).init_metrics(['mcc'], torch.nn.Module())
+    metric = store.get_metric_collection(TrainingStage.TEST)
+
+    generator = torch.Generator().manual_seed(3)
+    # Logits in (-1, 1): about half fall in [0, 1], where torchmetrics would
+    # otherwise treat them as probabilities.
+    logits = torch.rand(1000, generator=generator) * 2 - 1
+    target = torch.randint(2, (1000, ), generator=generator)
+    metric.update(logits, target)
+    value = metric.compute()['test_mcc'].item()
+    expected = _mcc_reference((logits > 0).long(), target)
+    assert value == pytest.approx(expected, abs=1e-5)
+
+
+def test_binary_mcc_perfect_and_inverted() -> None:
+    encoder = Index()
+    encoder._stats = {ColStatType.CATEGORY_COUNTS: [['A', 1], ['B', 1]]}
+    task_type = TaskType.BINARY_CLASSIFICATION
+    target = torch.tensor([0, 1, 1, 0, 1, 0])
+    logits = (target.float() * 2 - 1) * 3
+    for sign, expected in [(1, 1.0), (-1, -1.0)]:
+        store = MetricStore(
+            task_type, TargetEncoder.from_encoder(task_type, encoder),
+        ).init_metrics(['mcc'], torch.nn.Module())
+        metric = store.get_metric_collection(TrainingStage.TEST)
+        metric.update(sign * logits, target)
+        assert metric.compute()['test_mcc'].item() == pytest.approx(expected)

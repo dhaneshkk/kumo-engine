@@ -263,6 +263,10 @@ class OptimizerType(StrEnum):
     ADAM = 'Adam'
     ADAM_W = 'AdamW'
     ADAGRAD = 'Adagrad'
+    #: Sharpness-Aware Minimization over Adam (rho=0.05).
+    SAM = 'SAM'
+    #: Adaptive SAM over Adam (rho=0.5).
+    ASAM = 'ASAM'
 
 
 @dataclass(config=_forbid_extra_config(validate_assignment=True))

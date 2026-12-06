@@ -37,6 +37,7 @@ from torchmetrics.utilities.data import dim_zero_cat
 import kumo_core.modeling.context as modeling_context
 from kumo_core.encoders.target.base import TargetEncoder
 from kumo_core.evaluation.suite import MetricStore
+from kumo_core.train.sam import SAM, build_sam, is_sam
 from kumo_core.explain.base import Explainer
 from kumo_core.train.checkpoint import load_kumo_checkpoint
 from kumo_core.types import TaskType, TrainModuleOutput
@@ -782,7 +783,7 @@ class BaseLightningModule(pl.LightningModule, ABC):
                 )
                 optimizer_config.update(dict(lr_scheduler=lr_scheduler))
 
-            if self.enable_compile:
+            if self.enable_compile and not isinstance(optimizer, SAM):
                 optimizer.step = torch.compile(optimizer.step)
 
             return optimizer_config
@@ -800,11 +801,18 @@ class BaseLightningModule(pl.LightningModule, ABC):
         named_parameters = [(name, w) for name, w in self.named_parameters()
                             if name != RHS_EMBEDDING_NAME]
 
-        optimizer = optimizer_resolver(
-            self.optimizer,
-            params=[w for _, w in named_parameters],
-            **self.optimizer_kwargs,
-        )
+        if is_sam(self.optimizer):
+            optimizer = build_sam(
+                self.optimizer,
+                params=[w for _, w in named_parameters],
+                **self.optimizer_kwargs,
+            )
+        else:
+            optimizer = optimizer_resolver(
+                self.optimizer,
+                params=[w for _, w in named_parameters],
+                **self.optimizer_kwargs,
+            )
         out = (get_optimizer_config(optimizer, idx=0), )
 
         if len(named_lookup_parameters) > 0:
@@ -818,6 +826,10 @@ class BaseLightningModule(pl.LightningModule, ABC):
             optimizer_kwargs = optimizer_kwargs.copy()
             optimizer_kwargs.pop('weight_decay', None)
             name = optimizer_kwargs.pop('optimizer', 'Adam')
+            if is_sam(name):  # The lookup table uses SAM's base optimizer:
+                name = optimizer_kwargs.pop('base_optimizer', 'Adam')
+                optimizer_kwargs.pop('rho', None)
+                optimizer_kwargs.pop('adaptive', None)
             if is_sparse and name.lower() not in {'adam', 'adagrad'}:
                 name = 'Adam'  # Only Adam and Adagrad support sparse grads.
 
@@ -878,8 +890,30 @@ class BaseLightningModule(pl.LightningModule, ABC):
         if loss is not None:
             self.manual_backward(loss)
 
-        for optimizer in optimizers:
-            optimizer.step()
+        sam_optimizers = [
+            opt for opt in optimizers
+            if isinstance(getattr(opt, 'optimizer', opt), SAM)
+        ]
+        if len(sam_optimizers) > 0 and loss is not None:
+            # Non-SAM optimizers (the RHS lookup table) step on the
+            # unperturbed gradients; SAM re-evaluates the loss at the
+            # perturbed weights inside `step(closure)`:
+            for optimizer in optimizers:
+                if optimizer not in sam_optimizers:
+                    optimizer.step()
+
+            def closure() -> Tensor:
+                for optimizer in optimizers:
+                    optimizer.zero_grad()
+                sam_loss = self.train_step(batch, batch_idx)
+                self.manual_backward(sam_loss)
+                return sam_loss
+
+            for optimizer in sam_optimizers:
+                optimizer.step(closure=closure)
+        else:
+            for optimizer in optimizers:
+                optimizer.step()
 
         lr_schedulers = self.lr_schedulers()
         if lr_schedulers is None:
