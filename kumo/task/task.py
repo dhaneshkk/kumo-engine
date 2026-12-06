@@ -483,9 +483,9 @@ class Task(ConfigMixin, _HasData):
 
     def get_default_metrics(self) -> list[str]:
         if self.task_type == TaskType.MULTICLASS_CLASSIFICATION:
-            return ['acc']
+            return ['acc', 'mcc']
         if self.task_type == TaskType.BINARY_CLASSIFICATION:
-            return ['auroc', 'ap', 'auprc']
+            return ['auroc', 'ap', 'auprc', 'mcc']
         if self.task_type == TaskType.MULTILABEL_CLASSIFICATION:
             metrics = []
             for metric in ['ap', 'auroc', 'auprc']:

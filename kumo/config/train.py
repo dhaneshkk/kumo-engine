@@ -60,7 +60,7 @@ ALLOWED_METRICS = [
     'acc', 'ap', 'auroc', 'auprc', 'ap_macro', 'auroc_macro', 'auprc_macro',
     'ap_micro', 'auroc_micro', 'auprc_micro', 'ap_per_label', 'auroc_per_label',
     'auprc_per_label', 'ndcg', 'smape', 'wape', 'mae', 'mse', 'rmse', 'map',
-    'precision', 'recall', 'f1'
+    'precision', 'recall', 'f1', 'mcc'
 ]
 
 ALLOWED_LR_CLASSES = [

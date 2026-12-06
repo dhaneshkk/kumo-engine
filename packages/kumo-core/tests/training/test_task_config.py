@@ -12,9 +12,9 @@ def test_task_config(task_type: TaskType) -> None:
     cfg = TaskConfig(task_type, name='TEST')
 
     if task_type == TaskType.BINARY_CLASSIFICATION:
-        assert cfg.metrics == ['auroc', 'auprc', 'ap']
+        assert cfg.metrics == ['auroc', 'auprc', 'ap', 'mcc']
     if task_type == TaskType.MULTICLASS_CLASSIFICATION:
-        assert cfg.metrics == ['acc']
+        assert cfg.metrics == ['acc', 'mcc']
     if task_type == TaskType.MULTILABEL_CLASSIFICATION:
         assert cfg.metrics == [
             'ap_macro',

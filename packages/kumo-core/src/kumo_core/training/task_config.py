@@ -30,9 +30,9 @@ class TaskConfig:
     def __post_init__(self) -> None:
         if len(self.metrics) == 0:
             if self.task_type == TaskType.BINARY_CLASSIFICATION:
-                self.metrics = ['auroc', 'auprc', 'ap']
+                self.metrics = ['auroc', 'auprc', 'ap', 'mcc']
             elif self.task_type == TaskType.MULTICLASS_CLASSIFICATION:
-                self.metrics = ['acc']
+                self.metrics = ['acc', 'mcc']
             elif self.task_type == TaskType.MULTILABEL_CLASSIFICATION:
                 names = ['ap', 'auroc', 'auprc']
                 averages = ['macro', 'micro', 'per_label']

@@ -1135,10 +1135,10 @@ class TrainingJobPlan(api.TrainingJobPlan, PlanMixin):
 
         # Set defaults for `metrics` and `tune_metric`:
         if task_type == TaskType.BINARY_CLASSIFICATION:
-            out.metrics = ['auroc', 'ap', 'auprc']
+            out.metrics = ['auroc', 'ap', 'auprc', 'mcc']
             out.tune_metric = 'auroc'
         elif task_type == TaskType.MULTICLASS_CLASSIFICATION:
-            out.metrics = ['acc']
+            out.metrics = ['acc', 'mcc']
             out.tune_metric = 'acc'
         elif task_type == TaskType.MULTILABEL_CLASSIFICATION:
             out.metrics = [

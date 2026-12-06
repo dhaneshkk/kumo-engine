@@ -174,6 +174,7 @@ class MetricStore(torch.nn.Module):
                         torchmetrics.F1Score,
                         torchmetrics.Precision,
                         torchmetrics.Recall,
+                        torchmetrics.MatthewsCorrCoef,
                 }:
                     higher_is_better = True
                 elif hasattr(metric_type.cls, 'higher_is_better'):
@@ -274,6 +275,26 @@ class MetricStore(torch.nn.Module):
                     num_classes=num_categories,
                     num_labels=num_categories,
                     average=average,
+                ),
+            )
+
+            # Matthews correlation coefficient at threshold 0.5. Sigmoid is
+            # explicit: torchmetrics skips it when logits lie in [0, 1].
+            self._metric_types['mcc'] = _MetricType(
+                cls=torchmetrics.MatthewsCorrCoef,
+                pred_transform=None
+                if task_type == TaskType.MULTICLASS_CLASSIFICATION else
+                lambda pred: pred.sigmoid(),
+                target_transform=lambda target: target.view(-1).long()
+                if task_type == TaskType.MULTICLASS_CLASSIFICATION else
+                target.long(),
+                kwargs=dict(
+                    task=_to_torchmetrics_task(
+                        task_type=task_type,
+                        num_classes=num_categories,
+                    ),
+                    num_classes=num_categories,
+                    num_labels=num_categories,
                 ),
             )
 
